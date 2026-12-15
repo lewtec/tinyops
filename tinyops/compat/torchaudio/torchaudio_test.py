@@ -34,16 +34,23 @@ class TestMuLawEncoding:
 
 class TestMuLawDecoding:
     def test_roundtrip(self):
-        waveform = np.random.randn(1, 100).astype(np.float32) * 0.5
+        rng = np.random.RandomState(42)
+        # mu-law expects input in [-1, 1]
+        waveform = np.clip(rng.randn(1, 100).astype(np.float32) * 0.5, -1.0, 1.0)
         encoder = tta.transforms.MuLawEncoding(256)
         decoder = tta.transforms.MuLawDecoding(256)
         encoded = encoder(Tensor(waveform))
         decoded = decoder(encoded)
-        # Mu-law quantization introduces noise; verify shape and range
+        # Mu-law quantization introduces noise; verify shape, range, and reference agreement
         assert decoded.shape == waveform.shape
         decoded_np = decoded.numpy()
-        assert decoded_np.min() >= -2.0
-        assert decoded_np.max() <= 2.0
+        assert decoded_np.min() >= -1.0
+        assert decoded_np.max() <= 1.0
+
+        encoder_ref = T.MuLawEncoding(256)
+        decoder_ref = T.MuLawDecoding(256)
+        expected = decoder_ref(encoder_ref(torch.tensor(waveform))).numpy()
+        assert_close(decoded, expected, atol=1e-4)
 
 
 class TestAmplitudeToDB:
